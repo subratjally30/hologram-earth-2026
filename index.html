@@ -1,0 +1,399 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hologram Earth 2.0</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+ background:#01030c;color:white;
+ font-family:Arial,sans-serif;
+ overflow:hidden;height:100vh;
+}
+canvas{
+ position:fixed;inset:0;
+ width:100%;height:100%;
+ touch-action:none;
+}
+.ui{
+ position:absolute;inset:0;
+ pointer-events:none;
+ display:flex;flex-direction:column;
+ align-items:center;justify-content:space-between;
+ padding:55px 12px 25px;
+ text-align:center;
+}
+h1{
+ color:#8deaff;
+ letter-spacing:4px;
+ font-size:clamp(20px,5vw,29px);
+ text-shadow:0 0 20px #00aaff;
+}
+.info{
+ color:#68b8dc;font-size:10px;
+ letter-spacing:3px;margin-top:12px;
+}
+.bottom{
+ color:#8bd5ef;
+ font-size:10px;letter-spacing:3px;
+ line-height:2;
+}
+#country{
+ color:#fff;
+ font-size:20px;
+ letter-spacing:5px;
+ text-shadow:0 0 15px #00cfff;
+ min-height:26px;
+ margin-bottom:8px;
+}
+button{
+ pointer-events:auto;
+ margin-top:12px;padding:13px 25px;
+ color:#9ceaff;border:1px solid #00baff;
+ border-radius:30px;background:#00101e;
+ box-shadow:0 0 20px #007bff;
+ letter-spacing:3px;
+}
+</style>
+</head>
+<body>
+
+<canvas id="earth"></canvas>
+
+<div class="ui">
+ <div>
+  <h1>HOLOGRAM EARTH</h1>
+  <div class="info">LIVE PLANET • VERSION 002</div>
+ </div>
+
+ <div class="bottom">
+  <div id="country">PLANET EARTH</div>
+  TOUCH • DRAG • EXPLORE
+  <br>
+  <button onclick="resetEarth()">RESET PLANET</button>
+  <br>
+  INDIA • CITY LIGHTS • CLOUDS
+ </div>
+</div>
+
+<script>
+const canvas=document.getElementById("earth");
+const ctx=canvas.getContext("2d");
+
+let W,H,cx,cy,R;
+let rotation=0;
+let dragging=false;
+let lastX=0;
+let lastY=0;
+let stars=[];
+let cloudOffset=0;
+
+function resize(){
+ const dpr=Math.min(devicePixelRatio||1,2);
+ W=innerWidth;H=innerHeight;
+
+ canvas.width=W*dpr;
+ canvas.height=H*dpr;
+ ctx.setTransform(dpr,0,0,dpr,0,0);
+
+ cx=W/2;
+ cy=H/2;
+ R=Math.min(W*.35,H*.235,170);
+
+ stars=Array.from({length:170},()=>({
+  x:Math.random()*W,
+  y:Math.random()*H,
+  r:Math.random()*1.5,
+  a:Math.random()*6
+ }));
+}
+resize();
+window.addEventListener("resize",resize);
+
+// Approximate continent shapes
+const continents=[
+ [[-168,70],[-140,72],[-125,55],[-110,50],[-95,25],[-80,10],[-95,5],[-110,25],[-125,32],[-140,55]],
+ [[-80,10],[-70,-5],[-65,-20],[-72,-45],[-58,-55],[-45,-25],[-50,-5]],
+ [[-15,70],[10,72],[35,60],[45,40],[35,25],[45,10],[30,-10],[20,-35],[5,-35],[-5,-15],[-18,5],[-10,30]],
+ [[35,65],[70,75],[110,65],[140,50],[150,30],[125,15],[105,5],[90,20],[70,5],[50,30]],
+ [[110,-10],[150,-12],[155,-30],[135,-40],[115,-30]]
+];
+
+// Simplified India outline
+const india=[
+ [68,23],[72,22],[74,19],[72,15],
+ [74,11],[78,8],[80,10],[83,17],
+ [86,20],[88,22],[89,25],[92,26],
+ [94,29],[91,30],[88,28],[85,27],
+ [82,29],[79,32],[77,35],[75,34],
+ [72,31],[69,27]
+];
+
+// City light locations (approximate)
+const cities=[
+ [77.2,28.6],[72.8,19.1],[88.4,22.6],
+ [80.3,13.1],[78.5,17.4],[73.8,18.5],
+ [77.6,12.9],[75.8,26.9],[85.1,25.6],
+ [90.4,23.8],[72.6,23],[80.9,26.9],
+ [116.4,39.9],[121.5,31.2],[139.7,35.7],
+ [103.8,1.3],[100.5,13.7],[77.1,35.7],
+ [-74,40.7],[-118,34],[2.3,48.8],
+ [37.6,55.7],[31.2,30]
+];
+
+function project(lon,lat){
+ const lo=(lon+rotation)*Math.PI/180;
+ const la=lat*Math.PI/180;
+
+ return {
+  x:cx+R*Math.cos(la)*Math.sin(lo),
+  y:cy-R*Math.sin(la),
+  z:Math.cos(la)*Math.cos(lo)
+ };
+}
+
+function drawStars(){
+ stars.forEach(s=>{
+  s.a+=.015;
+  ctx.beginPath();
+  ctx.arc(s.x,s.y,s.r,0,Math.PI*2);
+  ctx.fillStyle=`rgba(130,220,255,${.3+.7*Math.abs(Math.sin(s.a))})`;
+  ctx.fill();
+ });
+}
+
+function drawPolygon(points,color,glow){
+ const projected=points.map(p=>project(p[0],p[1]));
+
+ ctx.beginPath();
+ let started=false;
+
+ projected.forEach(p=>{
+  if(p.z>0){
+   if(!started){
+    ctx.moveTo(p.x,p.y);
+    started=true;
+   }else ctx.lineTo(p.x,p.y);
+  }
+ });
+
+ if(started){
+  ctx.closePath();
+  ctx.fillStyle=color;
+  ctx.shadowColor=glow;
+  ctx.shadowBlur=14;
+  ctx.fill();
+  ctx.strokeStyle=glow;
+  ctx.lineWidth=1.3;
+  ctx.stroke();
+  ctx.shadowBlur=0;
+ }
+}
+
+function drawGlobe(){
+
+ // Atmosphere
+ const atmosphere=ctx.createRadialGradient(
+  cx,cy,R*.6,cx,cy,R*1.4
+ );
+ atmosphere.addColorStop(0,"rgba(0,150,255,0)");
+ atmosphere.addColorStop(.7,"rgba(0,150,255,.18)");
+ atmosphere.addColorStop(1,"rgba(0,100,255,0)");
+
+ ctx.fillStyle=atmosphere;
+ ctx.beginPath();
+ ctx.arc(cx,cy,R*1.4,0,Math.PI*2);
+ ctx.fill();
+
+ // Earth body
+ const base=ctx.createRadialGradient(
+  cx-R*.4,cy-R*.4,R*.05,cx,cy,R
+ );
+ base.addColorStop(0,"#2787bd");
+ base.addColorStop(.45,"#07538c");
+ base.addColorStop(.8,"#03264d");
+ base.addColorStop(1,"#010a21");
+
+ ctx.beginPath();
+ ctx.arc(cx,cy,R,0,Math.PI*2);
+ ctx.fillStyle=base;
+ ctx.fill();
+
+ ctx.save();
+ ctx.beginPath();
+ ctx.arc(cx,cy,R,0,Math.PI*2);
+ ctx.clip();
+
+ // Latitude grid
+ ctx.strokeStyle="rgba(100,220,255,.3)";
+ ctx.lineWidth=1;
+
+ for(let lat=-75;lat<=75;lat+=25){
+  ctx.beginPath();
+  let started=false;
+  for(let lon=-90;lon<=90;lon+=2){
+   const p=project(lon,lat);
+   if(p.z>0){
+    if(!started){ctx.moveTo(p.x,p.y);started=true}
+    else ctx.lineTo(p.x,p.y);
+   }
+  }
+  ctx.stroke();
+ }
+
+ // Longitude grid
+ for(let lon=-90;lon<=90;lon+=30){
+  ctx.beginPath();
+  let started=false;
+  for(let lat=-89;lat<=89;lat+=2){
+   const p=project(lon,lat);
+   if(p.z>0){
+    if(!started){ctx.moveTo(p.x,p.y);started=true}
+    else ctx.lineTo(p.x,p.y);
+   }
+  }
+  ctx.stroke();
+ }
+
+ // Continents
+ continents.forEach(poly=>{
+  drawPolygon(poly,"#168b82","#4dffdd");
+ });
+
+ // India highlighted
+ drawPolygon(india,"#e5b52b","#fff36a");
+
+ // City lights
+ cities.forEach((city,i)=>{
+  const p=project(city[0],city[1]);
+  if(p.z>.05){
+   const pulse=.6+.4*Math.sin(Date.now()*.004+i);
+   ctx.beginPath();
+   ctx.arc(p.x,p.y,2.2*pulse,0,Math.PI*2);
+   ctx.fillStyle="#fff5a0";
+   ctx.shadowColor="#ffcf42";
+   ctx.shadowBlur=12;
+   ctx.fill();
+   ctx.shadowBlur=0;
+  }
+ });
+
+ // Moving cloud patterns
+ cloudOffset+=.025;
+
+ for(let i=0;i<35;i++){
+  const lon=((i*47+cloudOffset*10)%360)-180;
+  const lat=Math.sin(i*2.4)*48;
+  const p=project(lon,lat);
+
+  if(p.z>0){
+   ctx.beginPath();
+   ctx.ellipse(
+    p.x,p.y,
+    7+Math.sin(i)*4,2.5,
+    .3,0,Math.PI*2
+   );
+   ctx.fillStyle="rgba(210,245,255,.17)";
+   ctx.fill();
+  }
+ }
+
+ // Surface shade
+ const shade=ctx.createRadialGradient(
+  cx-R*.4,cy-R*.4,0,cx-R*.4,cy-R*.4,R*1.4
+ );
+ shade.addColorStop(0,"rgba(170,245,255,.15)");
+ shade.addColorStop(1,"rgba(0,0,0,.45)");
+ ctx.fillStyle=shade;
+ ctx.fillRect(cx-R,cy-R,R*2,R*2);
+
+ ctx.restore();
+
+ // Outer border
+ ctx.beginPath();
+ ctx.arc(cx,cy,R,0,Math.PI*2);
+ ctx.strokeStyle="#39dfff";
+ ctx.lineWidth=2;
+ ctx.shadowBlur=20;
+ ctx.shadowColor="#00aaff";
+ ctx.stroke();
+ ctx.shadowBlur=0;
+}
+
+function animate(){
+ ctx.clearRect(0,0,W,H);
+ drawStars();
+
+ if(!dragging)rotation+=.10;
+
+ drawGlobe();
+ requestAnimationFrame(animate);
+}
+animate();
+
+// Touch country detection
+function identifyCountry(x,y){
+ const dx=(x-cx)/R;
+ const dy=-(y-cy)/R;
+
+ if(dx*dx+dy*dy>1){
+  return "SPACE";
+ }
+
+ const lat=Math.asin(dy)*180/Math.PI;
+ const cos=Math.cos(lat*Math.PI/180);
+ const lon=Math.asin(Math.max(-1,Math.min(1,dx/cos)))*180/Math.PI-rotation;
+
+ let name="UNKNOWN OCEAN";
+
+ if(lon>=68&&lon<=97&&lat>=6&&lat<=37){
+  name="INDIA 🇮🇳";
+ }else if(lon>=-130&&lon<=-60&&lat>=10&&lat<=70){
+  name="NORTH AMERICA";
+ }else if(lon>=-80&&lon<=-30&&lat<=12&&lat>=-56){
+  name="SOUTH AMERICA";
+ }else if(lon>=-20&&lon<=50&&lat>=-35&&lat<=37){
+  name="AFRICA";
+ }else if(lon>=-10&&lon<=50&&lat>=35&&lat<=72){
+  name="EUROPE";
+ }else if(lon>=45&&lon<=180&&lat>=-10&&lat<=75){
+  name="ASIA";
+ }else if(lon>=110&&lon<=180&&lat<=-10){
+  name="AUSTRALIA";
+ }
+
+ document.getElementById("country").textContent=name;
+}
+
+canvas.addEventListener("pointerdown",e=>{
+ dragging=true;
+ lastX=e.clientX;
+ lastY=e.clientY;
+ identifyCountry(e.clientX,e.clientY);
+});
+
+canvas.addEventListener("pointermove",e=>{
+ if(!dragging)return;
+
+ rotation+=(e.clientX-lastX)*.6;
+ lastX=e.clientX;
+ lastY=e.clientY;
+});
+
+function stopDrag(){
+ dragging=false;
+}
+canvas.addEventListener("pointerup",stopDrag);
+canvas.addEventListener("pointercancel",stopDrag);
+
+function resetEarth(){
+ rotation=0;
+ document.getElementById("country").textContent="PLANET EARTH";
+ dragging=false;
+}
+</script>
+</body>
+  </html>
+  
